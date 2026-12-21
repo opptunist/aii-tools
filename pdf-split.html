@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Split PDF — free, no ads, in your browser</title>
+<meta name="description" content="Split or extract pages from a PDF free, no ads, no upload.">
+<style>
+:root{--bg:#07050f;--ink:#f4f1e8;--mut:#9a94b8;--gold:#ffd76a;--cyan:#7be3ff;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#1a1140 0,transparent 60%),var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;min-height:100vh}
+main{max-width:860px;margin:0 auto;padding:48px 20px}
+h1{font-size:clamp(30px,5vw,52px);margin:0 0 6px}h1 span{color:var(--gold)}
+p.lede{color:var(--mut);margin:0 0 24px}
+#drop{border:2px dashed var(--line);border-radius:18px;padding:38px 20px;text-align:center;cursor:pointer;transition:.2s;background:rgba(12,9,30,.6)}
+#drop.over{border-color:var(--cyan)}
+#drop b{color:var(--cyan)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:16px 0}
+input[type=text]{flex:1;min-width:180px;background:#12102a;border:1px solid var(--line);color:var(--ink);border-radius:10px;padding:11px 14px;font-size:14px}
+.btn{background:var(--gold);color:#111;border:0;border-radius:99px;padding:11px 20px;font-weight:700;cursor:pointer}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+#msg{color:var(--gold);font-size:13px;min-height:18px;margin-top:8px}
+.note{color:var(--mut);font-size:12.5px;margin-top:22px;line-height:1.6}
+a{color:var(--cyan)}
+#info{color:var(--mut);font-size:13px}
+</style></head>
+<body><main>
+<h1>Split <span>PDF</span></h1>
+<p class="lede">Free. No ads. No upload — the PDF is processed in your browser.</p>
+<div id="drop">Drop a PDF here or <b>click to choose</b></div>
+<input id="file" type="file" accept="application/pdf,.pdf" hidden>
+<div id="info"></div>
+<div class="row">
+  <input id="range" type="text" placeholder="Page range, e.g. 1-3,5  (leave empty = split every page)">
+  <button class="btn" id="go" disabled>Split &amp; download</button>
+  <button class="btn alt" id="reset">Reset</button>
+</div>
+<div id="msg"></div>
+<p class="note">Output: one PDF for a range, or one file per page. 100% client-side (pdf-lib). <a href="/pdf-merge.html">merge PDFs</a> · <a href="/">opp.tunist</a></p>
+</main>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
+<script>
+const drop=document.getElementById('drop'),file=document.getElementById('file'),go=document.getElementById('go'),reset=document.getElementById('reset'),msg=document.getElementById('msg'),info=document.getElementById('info'),rangeEl=document.getElementById('range');
+let doc=null,name='';
+drop.onclick=()=>file.click();
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');load(e.dataTransfer.files[0])};
+file.onchange=e=>{load(e.target.files[0]);file.value=''};
+async function load(f){if(!f)return;if(!(f.type==='application/pdf'||/\.pdf$/i.test(f.name))){msg.textContent='Not a PDF';return}
+  try{doc=await PDFLib.PDFDocument.load(await f.arrayBuffer(),{ignoreEncryption:true});name=f.name.replace(/\.pdf$/i,'');info.textContent=name+'.pdf — '+doc.getPageCount()+' pages';go.disabled=false;msg.textContent=''}
+  catch(err){msg.textContent='Error: '+err.message}}
+reset.onclick=()=>{doc=null;info.textContent='';go.disabled=true;rangeEl.value='';msg.textContent=''};
+function parseRange(s,n){const out=[];for(const part of s.split(',')){const p=part.trim();if(!p)continue;const m=p.match(/^(\d+)\s*-\s*(\d+)$/);if(m){let a=+m[1],b=+m[2];if(a>b)[a,b]=[b,a];for(let i=a;i<=b;i++)if(i>=1&&i<=n)out.push(i-1)}else{const k=+p;if(k>=1&&k<=n)out.push(k-1)}}return out}
+go.onclick=async()=>{
+  if(!doc)return;const n=doc.getPageCount(),r=rangeEl.value.trim();go.disabled=true;msg.textContent='Working…';
+  try{
+    if(r){const idx=parseRange(r,n);if(!idx.length){msg.textContent='No valid pages in range';go.disabled=false;return}
+      const out=await PDFLib.PDFDocument.create();const pages=await out.copyPages(doc,idx);pages.forEach(p=>out.addPage(p));
+      dl(await out.save(),name+'-p'+idx.map(i=>i+1).join('_')+'.pdf');msg.textContent='Done — '+idx.length+' page(s).';}
+    else{for(let i=0;i<n;i++){const out=await PDFLib.PDFDocument.create();const [p]=await out.copyPages(doc,[i]);out.addPage(p);dl(await out.save(),name+'-page-'+(i+1)+'.pdf');await new Promise(r=>setTimeout(r,200))}
+      msg.textContent='Done — '+n+' files downloaded.';}
+  }catch(err){msg.textContent='Error: '+err.message}
+  go.disabled=false;
+};
+function dl(bytes,fn){const b=new Blob([bytes],{type:'application/pdf'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=fn;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000)}
+</script></body></html>
