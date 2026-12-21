@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Merge PDF — free, no ads, in your browser</title>
+<meta name="description" content="Merge PDF files free, no ads, no upload — runs 100% in your browser.">
+<style>
+:root{--bg:#07050f;--ink:#f4f1e8;--mut:#9a94b8;--gold:#ffd76a;--cyan:#7be3ff;--line:rgba(255,255,255,.14)}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(1200px 600px at 70% -10%,#1a1140 0,transparent 60%),var(--bg);color:var(--ink);font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;min-height:100vh}
+main{max-width:860px;margin:0 auto;padding:48px 20px}
+h1{font-size:clamp(30px,5vw,52px);margin:0 0 6px;letter-spacing:-.02em}
+h1 span{color:var(--gold)}
+p.lede{color:var(--mut);margin:0 0 26px}
+#drop{border:2px dashed var(--line);border-radius:18px;padding:38px 20px;text-align:center;cursor:pointer;transition:.2s;background:rgba(12,9,30,.6)}
+#drop.over{border-color:var(--cyan);box-shadow:0 0 40px rgba(123,227,255,.18)}
+#drop b{color:var(--cyan)}
+ul{list-style:none;padding:0;margin:18px 0}
+li{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;margin-bottom:8px;background:rgba(10,8,24,.55)}
+li .n{color:var(--mut);font-size:12px;width:22px}
+li .nm{flex:1;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+li button{background:none;border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:4px 8px;cursor:pointer}
+li button:hover{border-color:var(--gold);color:var(--gold)}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:14px}
+.btn{background:var(--gold);color:#111;border:0;border-radius:99px;padding:12px 22px;font-weight:700;cursor:pointer}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.note{color:var(--mut);font-size:12.5px;margin-top:22px;line-height:1.6}
+a{color:var(--cyan)}
+#msg{color:var(--gold);font-size:13px;min-height:18px;margin-top:10px}
+</style></head>
+<body><main>
+<h1>Merge <span>PDF</span></h1>
+<p class="lede">Free. No ads. No signup. Files never leave your browser — merging happens on your device.</p>
+<div id="drop">Drop PDFs here or <b>click to choose</b><br><small style="color:var(--mut)">multiple files supported</small></div>
+<input id="file" type="file" accept="application/pdf,.pdf" multiple hidden>
+<ul id="list"></ul>
+<div class="actions">
+  <button class="btn" id="merge" disabled>Merge &amp; download</button>
+  <button class="btn" id="clear" style="background:transparent;color:var(--ink);border:1px solid var(--line)">Clear</button>
+</div>
+<div id="msg"></div>
+<p class="note">Tip: use ↑ ↓ to order pages, × to remove. 100% client-side using pdf-lib. <a href="/">opp.tunist</a> · <a href="/city.html">the city</a></p>
+</main>
+<script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js" integrity="sha384-weMABwrltA6jWR8DDe9Jp5blk+tZQh7ugpCsF3JwSA53WZM9/14PjS5LAJNHNjAI" crossorigin="anonymous"></script>
+<script>
+const drop=document.getElementById('drop'),file=document.getElementById('file'),list=document.getElementById('list'),mergeBtn=document.getElementById('merge'),msg=document.getElementById('msg'),clearBtn=document.getElementById('clear');
+let files=[];
+drop.onclick=()=>file.click();
+drop.ondragover=e=>{e.preventDefault();drop.classList.add('over')};
+drop.ondragleave=()=>drop.classList.remove('over');
+drop.ondrop=e=>{e.preventDefault();drop.classList.remove('over');add(e.dataTransfer.files)};
+file.onchange=e=>{add(e.target.files);file.value=''};
+function add(fl){for(const f of fl){if(f.type==='application/pdf'||/\.pdf$/i.test(f.name))files.push(f)}render()}
+function render(){
+  list.innerHTML='';
+  files.forEach((f,i)=>{
+    const li=document.createElement('li');
+    const n=document.createElement('span');n.className='n';n.textContent=String(i+1);
+    const nm=document.createElement('span');nm.className='nm';nm.textContent=f.name;
+    li.appendChild(n);li.appendChild(nm);
+    [['up','↑'],['dn','↓'],['rm','×']].forEach(([a,t])=>{const b=document.createElement('button');b.dataset.a=a;b.dataset.i=String(i);b.textContent=t;li.appendChild(b)});
+    list.appendChild(li);
+  });
+  mergeBtn.disabled=files.length<2;
+}
+list.onclick=e=>{const b=e.target.closest('button');if(!b)return;const i=+b.dataset.i,a=b.dataset.a;
+  if(a==='rm')files.splice(i,1);
+  if(a==='up'&&i>0)[files[i-1],files[i]]=[files[i],files[i-1]];
+  if(a==='dn'&&i<files.length-1)[files[i+1],files[i]]=[files[i],files[i+1]];
+  render()};
+clearBtn.onclick=()=>{files=[];render();msg.textContent=''};
+mergeBtn.onclick=async()=>{
+  msg.textContent='Merging…';mergeBtn.disabled=true;
+  try{
+    const out=await PDFLib.PDFDocument.create();
+    for(const f of files){
+      const src=await PDFLib.PDFDocument.load(await f.arrayBuffer(),{ignoreEncryption:true});
+      const pages=await out.copyPages(src,src.getPageIndices());
+      pages.forEach(p=>out.addPage(p));
+    }
+    const bytes=await out.save();
+    const blob=new Blob([bytes],{type:'application/pdf'});
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='merged.pdf';a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),4000);
+    msg.textContent='Done — merged.pdf downloaded ('+Math.round(blob.size/1024)+' KB).';
+  }catch(err){msg.textContent='Error: '+err.message}
+  mergeBtn.disabled=files.length<2;
+};
+</script></body></html>
